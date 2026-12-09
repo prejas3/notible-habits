@@ -426,7 +426,7 @@ assert.ok(/\.catch\(\(cause\) => \{[\s\S]{0,220}ui\.notice\(/.test(source), "a r
 // The command's name described a link the sidebar no longer has; the surface
 // it opens is the habit list, the year, the schedule editor and the add field.
 assert.ok(!/name: "Habits: open the heatmap"/.test(source), "the command opens the whole surface, not a heatmap");
-assert.ok(/name: (?:t\()?"Habits: open every habit"/.test(source), "and its name says so");
+assert.ok(/name: tr\("Habits: open every habit"\)/.test(source), "the host translates the command name when it renders");
 
 assert.ok(source.includes('registerSlot("workspace.sidebar"'), "today's ticks belong in the sidebar");
 // …and nothing else does. The heatmap link and the add-habit field are what

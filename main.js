@@ -771,9 +771,10 @@ function mountSidebar(habits, container) {
   };
 
   const stop = habits.onChange(render);
+  window.addEventListener("notible:preferences", render);
   render();
   container.append(root);
-  return { dispose: () => { stop(); root.remove(); } };
+  return { dispose: () => { window.removeEventListener("notible:preferences", render); stop(); root.remove(); } };
 }
 
 /** The schedule editor, under the habit's own grid on the surface. Four
@@ -904,7 +905,7 @@ function openRowMenu(event, habits, habit) {
   event.preventDefault();
   document.querySelector(".nhab-row-menu")?.remove();
   const menu = element("div", { className: "nhab-row-menu" });
-  const remove = element("button", { type: "button", textContent: t("Remove"), onclick: () => { void habits.remove(habit); menu.remove(); } });
+  const remove = element("button", { type: "button", textContent: t("Remove habit"), onclick: () => { void habits.remove(habit); menu.remove(); } });
   menu.append(remove);
   menu.style.left = `${event.clientX}px`;
   menu.style.top = `${event.clientY}px`;
@@ -1032,7 +1033,7 @@ function habitDetail(habits, habit, today) {
   // empty half the modal was criticised for.
   const name = element("input", { type: "text", value: habit.name, maxLength: NAME_LIMIT, className: "nhab-input" });
   name.addEventListener("change", () => { void habits.rename(habit, name.value); });
-  const remove = element("button", { type: "button", className: "nhab-button nhab-button--quiet", textContent: t("Remove") });
+  const remove = element("button", { type: "button", className: "nhab-button nhab-button--quiet", textContent: t("Remove habit") });
   // Two clicks, no confirm dialog: a modal confirm blocks the extension host,
   // and this only sends the habit to the trash.
   let armed = false;
@@ -1040,7 +1041,7 @@ function habitDetail(habits, habit, today) {
     if (!armed) {
       armed = true;
       remove.textContent = t("Remove — sure?");
-      setTimeout(() => { armed = false; remove.textContent = t("Remove"); }, 4000);
+      setTimeout(() => { armed = false; remove.textContent = t("Remove habit"); }, 4000);
       return;
     }
     void habits.remove(habit);
@@ -1076,6 +1077,7 @@ function habitDetail(habits, habit, today) {
  */
 function mountSurface(habits, container, mode) {
   let selectedId = habits.habits[0]?.id ?? null;
+  let renderedId = null;
   const root = element("div", { className: "nhab" });
   root.dataset.mode = mode;
   root.append(element("style", { textContent: styles }));
@@ -1083,6 +1085,7 @@ function mountSurface(habits, container, mode) {
   root.append(shell);
 
   const render = () => {
+    const previousOffset = renderedId === selectedId ? shell.querySelector(".nhab-heatmap")?.scrollLeft : undefined;
     shell.replaceChildren();
     if (habits.loading) {
       shell.append(text("p", t("Loading…"), "nhab-empty"));
@@ -1112,12 +1115,16 @@ function mountSurface(habits, container, mode) {
       ]));
       return;
     }
-    shell.append(habitDetail(habits, habit, today));
+    const detail = habitDetail(habits, habit, today);
+    shell.append(detail);
+    const heatmap = detail.querySelector(".nhab-heatmap");
+    if (heatmap) heatmap.scrollLeft = previousOffset ?? heatmap.scrollWidth;
+    renderedId = habit.id;
   };
 
   const stop = habits.onChange(render);
-  render();
   container.append(root);
+  render();
   // Core disposes this on navigate-away, disable, reload and uninstall, and
   // clears the container itself. The subscription is the plugin's to drop:
   // a leaked listener would redraw a detached tree on every tick for the rest
@@ -1308,7 +1315,7 @@ export default {
   manifest: {
     id: "notible.habits",
     name: "Notible Habits",
-    version: "0.9.2",
+    version: "0.9.3",
     apiVersion: "1.8",
     description: "Track habits in the sidebar: tick off what is due today, keep a streak, and see a year at a glance. Daily, on chosen weekdays, every few days or a weekly target.",
     author: "Notible",
@@ -1335,7 +1342,7 @@ export default {
     // `mountSurface`, and it is what drops the `onChange` subscription.
     this._disposables.push(context.views.register({
       id: "surface",
-      title: t("Habits"),
+      title: "Habits",
       // Opt into a primary nav card (added alongside ViewRegistration.nav):
       // Habits is a whole workspace tool the user opens directly and often,
       // not a settings screen shaped like a view — the case that field
@@ -1364,7 +1371,7 @@ export default {
     // nothing outside this plugin refers to either.
     this._disposables.push(context.commands.register({
       id: "heatmap",
-      name: t("Habits: open every habit"),
+      name: tr("Habits: open every habit"),
       description: t("The whole surface: every habit, its streak, a year of days, its schedule, and a way to correct a day you forgot."),
       execute: () => openHabits(habits),
     }));
