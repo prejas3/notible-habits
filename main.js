@@ -712,7 +712,7 @@ function isAskedToday(habit, today) {
 function sidebarRow(habits, habit, today) {
   const done = habit.days.includes(today);
   const label = element("label", {}, []);
-  const box = element("input", { type: "checkbox", checked: done, className: "nhab-check" });
+  const box = element("input", { type: "checkbox", checked: done, className: "nhab-check nb-check" });
   box.addEventListener("change", () => { void habits.toggle(habit, today); });
   label.append(box);
   label.append(text("span", habit.name || t("Untitled habit"), "nhab-today__name"));
@@ -736,7 +736,7 @@ function sidebarRow(habits, habit, today) {
  * done every morning; everything else moved to the view, which has the room
  * for it.
  */
-function mountSidebar(habits, container) {
+function mountSidebar(habits, container, setBadge) {
   const root = element("div", { className: "nhab" });
   root.dataset.mode = "side";
   root.append(element("style", { textContent: styles }));
@@ -747,6 +747,7 @@ function mountSidebar(habits, container) {
     shell.replaceChildren();
     shell.append(element("div", { className: "nhab-side__head" }, [text("span", t("Habits"))]));
 
+    if (habits.loading || habits.error) setBadge?.(0);
     if (habits.loading) {
       shell.append(text("p", t("Loading…"), "nhab-empty"));
       return;
@@ -758,6 +759,7 @@ function mountSidebar(habits, container) {
 
     const today = dayKey();
     const asked = habits.habits.filter((habit) => isAskedToday(habit, today));
+    setBadge?.(asked.filter((habit) => !habit.days.includes(today)).length);
     if (asked.length === 0) {
       // Two different silences, and the difference matters: a workspace with
       // no habits in it should say so, or the empty strip reads as broken.
@@ -770,11 +772,21 @@ function mountSidebar(habits, container) {
     shell.append(list);
   };
 
+  let midnight;
+  function scheduleTomorrow() {
+    const next = new Date();
+    next.setHours(24, 0, 0, 0);
+    midnight = setTimeout(() => {
+      render();
+      scheduleTomorrow();
+    }, next.getTime() - Date.now());
+  }
+  scheduleTomorrow();
   const stop = habits.onChange(render);
   window.addEventListener("notible:preferences", render);
   render();
   container.append(root);
-  return { dispose: () => { window.removeEventListener("notible:preferences", render); stop(); root.remove(); } };
+  return { dispose: () => { clearTimeout(midnight); window.removeEventListener("notible:preferences", render); stop(); root.remove(); } };
 }
 
 /** The schedule editor, under the habit's own grid on the surface. Four
@@ -936,12 +948,12 @@ function habitPicker(habits, today, selectedId, select) {
     row.dataset.done = done ? "yes" : "no";
     row.addEventListener("contextmenu", (event) => openRowMenu(event, habits, habit));
     if (isAskedToday(habit, today)) {
-      const box = element("input", { type: "checkbox", checked: done, className: "nhab-check" });
+      const box = element("input", { type: "checkbox", checked: done, className: "nhab-check nb-check" });
       box.setAttribute("aria-label", `${name}: ${today}`);
       box.addEventListener("change", () => { void habits.toggle(habit, today); });
       row.append(box);
     } else {
-      row.append(element("span", { className: "nhab-check nhab-check--empty" }));
+      row.append(element("span", { className: "nhab-check--empty" }));
     }
     const pick = element("button", { type: "button", className: "nhab-picker__pick", onclick: () => select(habit.id) });
     pick.setAttribute("aria-pressed", habit.id === selectedId ? "true" : "false");
@@ -1206,11 +1218,7 @@ const styles = `
 /* Custom square checkbox: empty rounded square -> filled bordo with a white
    tick. Drawn from the native input (kept for keyboard + label behaviour) so
    it reads the same in paper and night and gives a bigger click target. */
-.nhab-check { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 15px; height: 15px; margin: 0; border: 1.5px solid var(--notible-border); border-radius: 4px; background: var(--notible-surface); cursor: pointer; transition: background .1s ease, border-color .1s ease; }
 .nhab-check:hover { border-color: var(--notible-accent); }
-.nhab-check:checked { border-color: var(--notible-accent); background: var(--notible-accent); }
-.nhab-check:checked::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid var(--notible-on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.nhab-check:focus-visible { outline: 2px solid var(--notible-accent); outline-offset: 2px; }
 .nhab-today__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nhab-today__row[data-done="yes"] .nhab-today__name { color: var(--notible-muted); }
 .nhab-today__week { color: var(--notible-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -1315,7 +1323,7 @@ export default {
   manifest: {
     id: "notible.habits",
     name: "Notible Habits",
-    version: "0.9.3",
+    version: "0.9.4",
     apiVersion: "1.8",
     description: "Track habits in the sidebar: tick off what is due today, keep a streak, and see a year at a glance. Daily, on chosen weekdays, every few days or a weekly target.",
     author: "Notible",
@@ -1354,7 +1362,7 @@ export default {
 
     this._disposables.push(context.ui.registerSlot("workspace.sidebar", {
       id: "habits-today",
-      mount: ({ container }) => mountSidebar(habits, container),
+      mount: ({ container, setBadge }) => mountSidebar(habits, container, setBadge),
     }));
 
     // The command opens the VIEW registered above, through `openHabits`, and
